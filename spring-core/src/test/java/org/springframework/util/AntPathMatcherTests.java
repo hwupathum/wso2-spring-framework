@@ -16,6 +16,7 @@
 
 package org.springframework.util;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -27,6 +28,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * Unit tests for {@link AntPathMatcher}.
@@ -703,6 +706,23 @@ class AntPathMatcherTests {
 	@Test // gh-23297
 	void isPatternWithNullPath() {
 		assertThat(pathMatcher.isPattern(null)).isFalse();
+	}
+
+	@Test
+	void matchWithBacktrackingPatternIsBounded() {
+		String path = new String(new char[40]).replace('\0', 'a') + "!";
+		assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+				assertThatIllegalStateException()
+						.isThrownBy(() -> pathMatcher.match("{x:(a+)+b}", path))
+						.withMessageContaining("Too many character access attempts"));
+	}
+
+	@Test
+	void extractUriTemplateVariablesWithBacktrackingPatternIsBounded() {
+		String path = new String(new char[40]).replace('\0', 'a') + "!";
+		assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+				assertThatIllegalStateException()
+						.isThrownBy(() -> pathMatcher.extractUriTemplateVariables("{x:(a+)+b}", path)));
 	}
 
 }

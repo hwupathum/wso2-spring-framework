@@ -16,14 +16,19 @@
 
 package org.springframework.expression.spel;
 
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 import org.springframework.expression.Expression;
 import org.springframework.expression.spel.ast.Operator;
+import org.springframework.expression.spel.ast.OperatorMatches;
 import org.springframework.expression.spel.standard.SpelExpression;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
+import org.springframework.util.ConcurrentLruCache;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.expression.spel.SpelMessage.MAX_CONCATENATED_STRING_LENGTH_EXCEEDED;
@@ -587,6 +592,22 @@ class OperatorTests extends AbstractExpressionTests {
 
 		// Integer overflow wrapping to a small positive size
 		evaluateAndCheckError("'abc' * 1431655766", String.class, MAX_REPEATED_TEXT_SIZE_EXCEEDED, 6);
+	}
+
+	@Test
+	void matchesPatternCacheIsBounded() throws Exception {
+		SpelExpression expr = (SpelExpression) parser.parseExpression("'abc' matches #regex");
+		StandardEvaluationContext ctx = new StandardEvaluationContext();
+		for (int i = 0; i < 1000; i++) {
+			ctx.setVariable("regex", "abc|x" + i);
+			assertThat(expr.getValue(ctx, Boolean.class)).isTrue();
+		}
+		OperatorMatches matches = (OperatorMatches) expr.getAST();
+		Field field = OperatorMatches.class.getDeclaredField("patternCache");
+		field.setAccessible(true);
+		Object cache = field.get(matches);
+		int size = (cache instanceof Map ? ((Map<?, ?>) cache).size() : ((ConcurrentLruCache<?, ?>) cache).size());
+		assertThat(size).isLessThanOrEqualTo(OperatorMatches.MAX_PATTERN_CACHE_SIZE);
 	}
 
 	@Test
